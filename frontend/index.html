@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Балкон — Полная версия</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            overflow: hidden;
+            background: #f8f9fa;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            touch-action: none;
+        }
+        #ui {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(12px);
+            padding: 16px;
+            border-radius: 16px;
+            max-width: 320px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+            z-index: 100;
+            pointer-events: auto;
+        }
+        #calculation {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(12px);
+            padding: 16px;
+            border-radius: 16px;
+            width: 320px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+            z-index: 100;
+            pointer-events: auto;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        /* Плавающая кнопка открытия главного меню (по умолчанию скрыта, только мобилка) */
+        #mobileMenuToggle {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            body {
+                margin: 0;
+                padding: 0;
+                overflow: hidden;
+                height: 100vh;
+                position: fixed;
+                width: 100%;
+            }
+
+            /* Боковое выезжающее меню с основными настройками */
+            #ui {
+                position: fixed;
+                top: 0;
+                bottom: 0;
+                left: 0;
+                width: 80vw;
+                max-width: 320px;
+                padding: 16px;
+                border-radius: 0 16px 16px 0;
+                box-shadow: 4px 0 24px rgba(0,0,0,0.25);
+                z-index: 150;
+                overflow-y: auto;
+                transform: translateX(-100%);
+                transition: transform 0.25s ease-out;
+            }
+
+            /* Когда меню открыто (класс на body) */
+            body.menu-open #ui {
+                transform: translateX(0);
+            }
+
+            #threeContainer {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                z-index: 1;
+            }
+
+            /* Панель расчёта на мобилке фиксируем снизу, на всю ширину */
+            #calculation {
+                position: fixed;
+                left: 10px;
+                right: 10px;
+                bottom: 60px; /* ← отступаем от кнопки "Меню" */
+                top: auto;
+                width: auto;
+                max-height: calc(100vh - 120px); /* ← почти весь экран */
+                border-radius: 12px;
+                box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+                overflow-y: auto;
+            }
+
+            /* Плавающая кнопка для открытия / закрытия бокового меню */
+            #mobileMenuToggle {
+                display: inline-block;
+                position: fixed;
+                top: 12px;
+                left: 12px;
+                z-index: 160;
+                width: auto;
+                padding: 8px 14px;
+                border-radius: 999px;
+                border: none;
+                background: linear-gradient(to bottom, #3498db, #2980b9);
+                color: #fff;
+                font-size: 14px;
+                font-weight: 600;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            }
+
+            /* 🔥 КЛЮЧЕВОЕ ИЗМЕНЕНИЕ: ФИКСИРУЕМ РАЗМЕРЫ МЕНЮ */
+            #contextMenu,
+            #materialGroupMenu,
+            #materialItemMenu,
+            #exteriorMaterialMenu,
+            #openingModal,
+            #openingMenu {
+                position: fixed !important;
+                left: 10px !important;
+                right: 10px !important;
+                top: auto !important;
+                bottom: 60px !important; /* ← отступаем от низа, чтобы не закрывать кнопку "Меню" */
+                width: calc(100vw - 20px) !important;
+                max-height: calc(100vh - 120px) !important; /* ← почти весь экран, минус верх/низ */
+                overflow-y: auto !important;
+                margin: 0 !important;
+                transform: none !important;
+                z-index: 200;
+                box-sizing: border-box !important;
+            }
+
+            <!-- Модальное окно "Дополнительно" -->
+            <div id="additionalMenu">
+                <h4>Дополнительные параметры</h4>
+                <label>Адрес объекта: <input type="text" id="address" placeholder="г. Москва, ул. Ленина, д. 10"></label>
+                <label>Запас материалов (%): <input type="number" id="materialReserve" value="0" step="1" min="0" max="100"></label>
+                <label>Стоимость доставки (₽): <input type="number" id="deliveryCost" value="0" step="100" min="0"></label>
+                <button class="action-btn" onclick="closeAdditionalMenu()" style="margin-top:12px;">Применить</button>
+                <button onclick="closeAdditionalMenu()" style="margin-top:6px;">Отмена</button>
+            </div>
+
+            #passwordModal {
+                position: fixed !important;
+                inset: 0 !important;
+                z-index: 10000;
+            }
+
+            #passwordModal div {
+                width: calc(100vw - 40px);
+                max-width: 400px;
+                padding: 20px;
+                margin: 10px auto;
+            }
+
+            #additionalMenu {
+                position: fixed !important;
+                left: 10px !important;
+                right: 10px !important;
+                top: auto !important;
+                bottom: 10px !important;
+                width: calc(100vw - 20px) !important;
+                max-height: 70vh !important;
+                overflow-y: auto !important;
+                margin: 0 !important;
+                transform: none !important;
+                z-index: 200;
+                box-sizing: border-box !important;
+            }
+
+        }
+        h3, h4 {
+            font-size: 18px;
+            color: #2c3e50;
+            margin-bottom: 12px;
+        }
+        label {
+            display: block;
+            margin: 6px 0;
+            font-size: 14px;
+            color: #34495e;
+        }
+        input, select, button {
+            width: 100%;
+            padding: 10px;
+            margin-top: 6px;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            font-size: 15px;
+        }
+        button {
+            background: linear-gradient(to bottom, #3498db, #2980b9);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            margin-top: 14px;
+            transition: transform 0.1s, box-shadow 0.2s;
+        }
+        button:active { transform: scale(0.98); }
+        .inside-btn { background: linear-gradient(to bottom, #2ecc71, #27ae60); }
+        .action-btn { background: linear-gradient(to bottom, #27ae60, #219653); }
+        .danger-btn { background: linear-gradient(to bottom, #e74c3c, #c0392b); }
+        .reset-btn { background: linear-gradient(to bottom, #f39c12, #d35400); }
+        .save-btn { background: linear-gradient(to bottom, #9b59b6, #8e44ad); }
+        #instructions {
+            margin-top: 14px;
+            font-size: 13px;
+            color: #7f8c8d;
+            line-height: 1.4;
+        }
+        #contextMenu, #openingModal, #openingMenu, #materialGroupMenu, #materialItemMenu, #exteriorMaterialMenu {
+            position: absolute;
+            background: white;
+            padding: 16px;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+            z-index: 200;
+            display: none;
+            max-width: 280px;
+        }
+        .hidden { display: none; }
+        .material-name {
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        #currentMaterial, #currentExterior, #currentInsulation {
+            margin: 10px 0;
+            padding: 8px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        /* Модальное окно пароля */
+        #passwordModal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+        }
+        #passwordModal div {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            max-width: 400px;
+        }
+        #passwordInput {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        #passwordError {
+            color: red;
+            margin-top: 10px;
+            min-height: 20px;
+        }
+
+        /* Секции в меню */
+        .menu-section {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #eee;
+        }
+
+        #additionalMenu {
+            position: absolute;
+            background: white;
+            padding: 16px;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+            z-index: 200;
+            display: none;
+            max-width: 280px;
+        }
+
+    </style>
+</head>
+<body>
+    <!-- Модальное окно пароля -->
+    <div id="passwordModal">
+        <div>
+            <h3>Введите пароль</h3>
+            <input type="password" id="passwordInput" placeholder="Пароль" />
+            <button onclick="checkPassword()">Войти</button>
+            <div id="passwordError"></div>
+        </div>
+    </div>
+
+    <div id="ui">
+        <h3>Размеры балкона (м)</h3>
+        <label>Длина: <input type="number" id="length" value="3.0" step="0.1" min="0.5"></label>
+        <label>Ширина: <input type="number" id="width" value="1.2" step="0.1" min="0.5"></label>
+        <label>Высота: <input type="number" id="height" value="2.5" step="0.1" min="2.0"></label>
+
+        <button onclick="createBalcony(); closeMobileMenuIfNecessary()">Создать балкон</button>
+        <button class="inside-btn" id="viewToggleBtn" onclick="toggleViewMode(); closeMobileMenuIfNecessary()">Войти внутрь</button>
+        <button class="action-btn" onclick="showAdditionalMenu(); closeMobileMenuIfNecessary()">Дополнительно</button>
+        <button class="action-btn" onclick="calculateCost(); closeMobileMenuIfNecessary()">Рассчитать стоимость</button>
+        <button class="reset-btn" onclick="resetAll(); closeMobileMenuIfNecessary()">Сбросить всё</button>
+
+        <div id="instructions">
+            <strong>Инструкция:</strong><br>
+            • Кликните на поверхность → настройте параметры<br>
+            • Доступна внутренняя и внешняя отделка
+        </div>
+    </div>
+
+    <!-- Кнопка открытия/закрытия бокового меню на мобильных -->
+    <button id="mobileMenuToggle" onclick="toggleMainMenu()">Меню</button>
+
+    <div id="calculation" class="hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <h3>Расчёт стоимости</h3>
+        </div>
+        <div id="calculationContent"></div>
+        <div style="display: flex; gap: 8px; margin-top: 12px;">
+            <button class="action-btn" onclick="calculateCost()" style="flex: 1;">Обновить расчёт</button>
+            <button class="save-btn" onclick="saveCalculationToFile()" style="flex: 1;">Сохранить расчёт</button>
+        </div>
+    </div>
+
+    <!-- Контекстное меню -->
+    <div id="contextMenu">
+        <h4 id="menuSurface">Поверхность</h4>
+
+        <!-- Внутренняя отделка -->
+        <div id="currentMaterial" onclick="toggleDeleteButton('internal')" style="cursor: pointer; padding: 6px; border-radius: 4px;">
+            Внутренняя отделка: Не выбрана
+        </div>
+        <div id="deleteInternalBtn" style="display: none; margin-top: 6px;">
+            <button onclick="clearMaterial('internal')" class="danger-btn">Удалить внутреннюю отделку</button>
+        </div>
+        <button onclick="showMaterialGroupMenu()" class="action-btn" style="margin-top:10px;">Выбрать внутреннюю отделку</button>
+
+        <!-- Внешняя отделка -->
+        <div id="currentExterior" class="menu-section" onclick="toggleDeleteButton('external')" style="cursor: pointer; padding: 6px; border-radius: 4px;">
+            Внешняя отделка: Не выбрана
+        </div>
+        <div id="deleteExternalBtn" style="display: none; margin-top: 6px;">
+            <button onclick="clearMaterial('external')" class="danger-btn">Удалить внешнюю отделку</button>
+        </div>
+        <button onclick="showExteriorMaterialMenu()" class="action-btn">Выбрать внешнюю отделку</button>
+
+        <!-- Утепление -->
+        <div id="currentInsulation" class="menu-section">Утепление: Без утепления</div>
+        <label>Утепление:
+            <select id="insulationSelect">
+                <option value="">Не выбрано</option>
+                <option value="201">50 мм (300 ₽/м²)</option>
+                <option value="202">100 мм (500 ₽/м²)</option>
+                <option value="203">150 мм (700 ₽/м²)</option>
+            </select>
+        </label>
+
+        <!-- Проёмы -->
+        <button onclick="showOpeningModal('window')" class="menu-section">Добавить окно</button>
+        <button onclick="showOpeningModal('door')" style="margin-top:6px;">Добавить дверь</button>
+        <button onclick="closeContextMenu()" class="danger-btn" style="margin-top:10px;">Закрыть</button>
+    </div>
+
+    <!-- Меню выбора группы материалов (внутренних) -->
+    <div id="materialGroupMenu">
+        <h4>Внутренняя отделка</h4>
+        <div id="materialGroups"></div>
+        <button onclick="closeMaterialGroupMenu()" style="margin-top:10px;">Назад</button>
+    </div>
+
+    <!-- Меню выбора конкретного материала (внутреннего) -->
+    <div id="materialItemMenu">
+        <h4 id="materialCategoryTitle">Внутренняя отделка</h4>
+        <div id="materialItems"></div>
+        <button onclick="closeMaterialItemMenu()" style="margin-top:10px;">Назад</button>
+    </div>
+
+    <!-- Меню выбора внешней отделки -->
+    <div id="exteriorMaterialMenu">
+        <h4>Внешняя отделка</h4>
+        <div id="exteriorMaterials"></div>
+        <button onclick="closeExteriorMaterialMenu()" style="margin-top:10px;">Назад</button>
+    </div>
+
+    <!-- Модальное окно для проёма -->
+    <div id="openingModal">
+        <h4 id="modalTitle">Новое окно</h4>
+        <label>Ширина (м): <input type="number" id="opWidth" value="0.8" step="0.1" min="0.3"></label>
+        <label>Высота (м): <input type="number" id="opHeight" value="1.2" step="0.1" min="0.5"></label>
+
+        <label>Отступ по вертикали:
+            <select id="verticalRef">
+                <option value="floor">От пола</option>
+                <option value="ceiling">От потолка</option>
+            </select>
+        </label>
+        <label>Отступ (м): <input type="number" id="opY" value="0.9" step="0.1" min="0.0"></label>
+
+        <label>Отступ по горизонтали:
+            <select id="horizontalRef">
+                <option value="left">От левого края</option>
+                <option value="right">От правого края</option>
+            </select>
+        </label>
+        <label>Отступ (м): <input type="number" id="opX" value="0.5" step="0.1" min="0.0"></label>
+
+        <button onclick="confirmAddOpening()" class="action-btn" style="margin-top:12px;">Добавить</button>
+        <button onclick="closeOpeningModal()" class="danger-btn" style="margin-top:6px;">Отмена</button>
+    </div>
+
+    <!-- Меню проёма -->
+    <div id="openingMenu">
+        <h4>Проём</h4>
+        <button onclick="deleteOpening()" class="danger-btn" style="margin-top:6px;">Удалить</button>
+        <button onclick="closeOpeningMenu()" style="margin-top:10px;">Закрыть</button>
+    </div>
+
+    <!-- Модальное окно "Дополнительно" -->
+    <div id="additionalMenu">
+        <h4>Дополнительные параметры</h4>
+        <label>Адрес объекта: <input type="text" id="address" placeholder="г. Москва, ул. Ленина, д. 10"></label>
+        <label>Запас материалов (%): <input type="number" id="materialReserve" value="0" step="1" min="0" max="100"></label>
+        <label>Стоимость доставки (₽): <input type="number" id="deliveryCost" value="0" step="100" min="0"></label>
+        <button class="action-btn" onclick="closeAdditionalMenu()" style="margin-top:12px;">Применить</button>
+        <button onclick="closeAdditionalMenu()" style="margin-top:6px;">Отмена</button>
+    </div>
+
+    <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // ========== ПАРОЛЬ ==========
+        const CORRECT_PASSWORD = "balcony2026";
+
+        function checkPassword() {
+            const input = document.getElementById('passwordInput');
+            const error = document.getElementById('passwordError');
+
+            if (input.value === CORRECT_PASSWORD) {
+                document.getElementById('passwordModal').style.display = 'none';
+                setTimeout(initApplication, 100);
+            } else {
+                error.textContent = 'Неверный пароль!';
+                input.value = '';
+                input.focus();
+            }
+        }
+
+        document.getElementById('passwordInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                checkPassword();
+            }
+        });
+
+        document.getElementById('passwordInput').focus();
+
+
+
+        // ========== ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ==========
+        let scene, camera, renderer, controls, balcony;
+        let ceilingMesh = null;
+        let isTopView = true;
+        let L = 3.0, W = 1.2, H = 2.5;
+        let selectedSurface = null;
+        let selectedOpening = null;
+        let openingsData = {
+            front: [], back: [], left: [], right: [], ceiling: [], floor: []
+        };
+        // Внутренняя отделка
+        let surfaceMaterials = {
+            front: null, back: null, left: null, right: null, ceiling: null, floor: null
+        };
+        // Внешняя отделка
+        let surfaceExterior = {
+            front: null, back: null, left: null, right: null, ceiling: null, floor: null
+        };
+        // Утепление
+        let surfaceInsulation = {
+            front: null, back: null, left: null, right: null, ceiling: null, floor: null
+        };
+        let currentOpeningType = 'window';
+        let allMaterials = [];      // Внутренние материалы
+        let exteriorMaterials = []; // Внешние материалы
+        let insulationMaterials = []; // Утепление (будет загружено с бэкенда)
+        let tempSelectedGroup = null;
+        let contextMenuPosition = { x: 0, y: 0 };
+        // Появлялся ли когда-либо расчёт (чтобы не показывать блок до первого расчёта)
+        let hasCalculation = false;
+        // Для различения "тапа" и "вращения"
+        let isPointerDown = false;
+        let pointerDownPos = { x: 0, y: 0 };
+        let pointerMoved = false;
+
+        function closeMobileMenuIfNecessary() {
+            if (window.innerWidth <= 768) {
+                document.body.classList.remove('menu-open');
+            }
+        }
+
+        // ========== ИНИЦИАЛИЗАЦИЯ ==========
+        async function initApplication() {
+            // Создаём контейнер для Three.js
+            if (!document.getElementById('threeContainer')) {
+                const container = document.createElement('div');
+                container.id = 'threeContainer';
+                container.style.position = 'fixed';
+                container.style.top = '0';
+                container.style.left = '0';
+                container.style.width = '100%';
+                container.style.height = '100%';
+                container.style.zIndex = '1';
+                document.body.appendChild(container);
+            }
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xf8f9fa);
+            scene.fog = new THREE.Fog(0xf8f9fa, 10, 20);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 100);
+            camera.position.set(0, 5, 0);
+
+            renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                alpha: true,
+                powerPreference: "high-performance"
+            });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            // На мобильных устройствах ограничиваем разрешение
+            if (window.innerWidth <= 768) {
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+            }
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.getElementById('threeContainer').appendChild(renderer.domElement);
+
+            renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown, false);
+            renderer.domElement.addEventListener('pointermove', onCanvasPointerMove, false);
+            renderer.domElement.addEventListener('pointerup', onCanvasPointerUp, false);
+            renderer.domElement.addEventListener('pointercancel', onCanvasPointerUp, false);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.1;
+            controls.enableZoom = true;
+            controls.enablePan = true;
+            controls.minDistance = 0.3;
+            controls.maxDistance = 10.0;
+
+            const mainLight = new THREE.DirectionalLight(0xffffff, 1.0);
+            mainLight.position.set(3, 5, 2);
+            mainLight.castShadow = true;
+            mainLight.shadow.mapSize.width = 2048;
+            mainLight.shadow.mapSize.height = 2048;
+            scene.add(mainLight);
+            scene.add(new THREE.HemisphereLight(0xffffff, 0x9999aa, 0.6));
+
+            animate();
+            window.addEventListener('resize', onWindowResize);
+            // Закрытие меню при нажатии вне его (по всей странице)
+            document.addEventListener('pointerdown', onGlobalPointerDown, false);
+
+            // Загружаем материалы
+            await loadMaterials();
+            createBalcony();
+            // Обновляем видимость панели расчёта в зависимости от ширины экрана
+            onWindowResize();
+        }
+
+        async function loadMaterials() {
+            try {
+                // Внутренняя отделка
+                const res1 = await fetch('http://localhost:5000/api/materials');
+                allMaterials = await res1.json();
+
+                // Внешняя отделка
+                const res2 = await fetch('http://localhost:5000/api/exterior-materials');
+                exteriorMaterials = await res2.json();
+
+                // Утепление
+                const res3 = await fetch('http://localhost:5000/api/insulation');
+                insulationMaterials = await res3.json();
+            } catch (e) {
+                console.warn("Не удалось загрузить материалы, используем демо-данные");
+                allMaterials = [
+                    {material_id: 1, group: "Дерево", name: "Дуб", price_per_m2: 3500},
+                    {material_id: 2, group: "Дерево", name: "Лиственница", price_per_m2: 2800},
+                    {material_id: 3, group: "Дерево", name: "Осина", price_per_m2: 2200},
+                    {material_id: 4, group: "Пластик", name: "Белый глянец", price_per_m2: 1200},
+                    {material_id: 5, group: "Пластик", name: "Дуб сонома", price_per_m2: 1500},
+                    {material_id: 6, group: "Плитка", name: "Керамическая", price_per_m2: 1800},
+                    {material_id: 7, group: "Плитка", name: "Мраморная", price_per_m2: 4500},
+                    {material_id: 8, group: "Керамогранит", name: "Матовый", price_per_m2: 3000}
+                ];
+                exteriorMaterials = [
+                    {material_id: 101, group: "Сайдинг", name: "Виниловый", price_per_m2: 800},
+                    {material_id: 102, group: "Сайдинг", name: "Металлический", price_per_m2: 1200},
+                    {material_id: 103, group: "Фасадные панели", name: "ЦСП", price_per_m2: 600},
+                    {material_id: 104, group: "Фасадные панели", name: "Алюминиевые", price_per_m2: 2000},
+                    {material_id: 105, group: "Штукатурка", name: "Декоративная", price_per_m2: 900}
+                ];
+                insulationMaterials = [
+                    {material_id: 201, name: "50 мм", price_per_m2: 300},
+                    {material_id: 202, name: "100 мм", price_per_m2: 500},
+                    {material_id: 203, name: "150 мм", price_per_m2: 700}
+                ];
+            }
+        }
+
+        function onWindowResize() {
+            // Обновляем размеры камеры
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+
+            // Скрываем/показываем расчёт в зависимости от ширины ЭКРАНА
+            // но только после того, как пользователь хотя бы раз нажал "Рассчитать стоимость"
+            const calcEl = document.getElementById('calculation');
+            if (!calcEl) return;
+
+            if (!hasCalculation) {
+                calcEl.classList.add('hidden');
+                return;
+            }
+
+            if (window.innerWidth <= 768) {
+                calcEl.classList.add('hidden');
+            } else {
+                calcEl.classList.remove('hidden');
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (!isTopView) {
+                controls.target.set(0, H / 2, 0);
+                camera.position.y = Math.max(0.2, Math.min(H - 0.2, camera.position.y));
+                camera.position.x = Math.max(-L/2 + 0.1, Math.min(L/2 - 0.1, camera.position.x));
+                camera.position.z = Math.max(-W/2 + 0.1, Math.min(W/2 - 0.1, camera.position.z));
+                controls.enablePan = false;
+            } else {
+                controls.target.set(0, H / 2, 0);
+                controls.enablePan = true;
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function createBalcony() {
+            if (balcony) scene.remove(balcony);
+            balcony = new THREE.Group();
+
+            L = parseFloat(document.getElementById('length').value);
+            W = parseFloat(document.getElementById('width').value);
+            H = parseFloat(document.getElementById('height').value);
+
+            controls.minDistance = Math.min(L, W, H) * 0.25;
+            controls.maxDistance = Math.max(L, W, H) * 1.5;
+
+            openingsData = { front: [], back: [], left: [], right: [], ceiling: [], floor: [] };
+            surfaceMaterials = { front: null, back: null, left: null, right: null, ceiling: null, floor: null };
+            surfaceExterior = { front: null, back: null, left: null, right: null, ceiling: null, floor: null };
+            surfaceInsulation = { front: null, back: null, left: null, right: null, ceiling: null, floor: null };
+
+            const wallMat = new THREE.MeshPhysicalMaterial({
+                color: 0xe0e0e0,
+                roughness: 0.75,
+                metalness: 0.05,
+                side: THREE.DoubleSide
+            });
+            const floorMat = new THREE.MeshPhysicalMaterial({
+                color: 0xd2b48c,
+                roughness: 0.8,
+                metalness: 0.1,
+                side: THREE.DoubleSide
+            });
+            const edgeMat = new THREE.LineBasicMaterial({
+                color: 0x333333,
+                linewidth: 3
+            });
+
+            const surfaces = [
+                { name: 'front', size: [L, H], pos: [0, H/2, -W/2], rot: [0, 0, 0], mat: wallMat },
+                { name: 'back',  size: [L, H], pos: [0, H/2, W/2],  rot: [0, Math.PI, 0], mat: wallMat },
+                { name: 'left',  size: [W, H], pos: [-L/2, H/2, 0], rot: [0, Math.PI/2, 0], mat: wallMat },
+                { name: 'right', size: [W, H], pos: [L/2, H/2, 0],  rot: [0, -Math.PI/2, 0], mat: wallMat },
+                { name: 'floor', size: [L, W], pos: [0, 0, 0],      rot: [-Math.PI/2, 0, 0], mat: floorMat },
+                { name: 'ceiling', size: [L, W], pos: [0, H, 0],    rot: [-Math.PI/2, 0, 0], mat: wallMat }
+            ];
+
+            surfaces.forEach(s => {
+                const geo = new THREE.PlaneGeometry(s.size[0], s.size[1]);
+                const mesh = new THREE.Mesh(geo, s.mat.clone());
+                mesh.name = s.name;
+                mesh.position.set(...s.pos);
+                mesh.rotation.set(...s.rot);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                mesh.userData = { width: s.size[0], height: s.size[1] };
+
+                const edges = new THREE.EdgesGeometry(geo, 10);
+                const line = new THREE.LineSegments(edges, edgeMat);
+                line.position.copy(mesh.position);
+                line.rotation.copy(mesh.rotation);
+
+                balcony.add(mesh, line);
+
+                const clickGeo = new THREE.BoxGeometry(s.size[0], s.size[1], 0.1);
+                const clickMat = new THREE.MeshBasicMaterial({ visible: false });
+                const clickMesh = new THREE.Mesh(clickGeo, clickMat);
+                clickMesh.position.set(...s.pos);
+                clickMesh.rotation.set(...s.rot);
+                clickMesh.name = s.name;
+                balcony.add(clickMesh);
+
+                if (s.name === 'ceiling') ceilingMesh = mesh;
+            });
+
+            scene.add(balcony);
+            isTopView = true;
+            resetToTopView();
+            updateToggleButton();
+        }
+
+
+        // Закрытие панели расчёта при клике вне её
+        document.addEventListener('pointerdown', function(event) {
+            const calcPanel = document.getElementById('calculation');
+            if (!calcPanel || calcPanel.classList.contains('hidden')) return;
+
+            // Если клик произошёл НЕ внутри панели расчёта — скрываем её
+            if (!calcPanel.contains(event.target)) {
+                calcPanel.classList.add('hidden');
+            }
+        });
+
+        function resetToTopView() {
+            camera.position.set(0, H + 1.5, 0);
+            controls.target.set(0, H / 2, 0);
+            controls.update();
+            if (ceilingMesh) ceilingMesh.visible = false;
+        }
+
+        function enterInsideView() {
+            const safeZ = W / 2 - 0.2;
+            camera.position.set(0, H / 2, safeZ);
+            controls.target.set(0, H / 2, 0);
+            controls.update();
+            if (ceilingMesh) ceilingMesh.visible = true;
+        }
+
+
+        function toggleViewMode() {
+            isTopView = !isTopView;
+            if (isTopView) {
+                resetToTopView();
+            } else {
+                enterInsideView();
+            }
+            updateToggleButton();
+        }
+
+        function updateToggleButton() {
+            const btn = document.getElementById('viewToggleBtn');
+            btn.textContent = isTopView ? 'Войти внутрь' : 'Вид сверху';
+        }
+
+        // ========== МОБИЛЬНОЕ ГЛАВНОЕ МЕНЮ ==========
+        function toggleMainMenu() {
+            document.body.classList.toggle('menu-open');
+        }
+
+        // Скрыть все всплывающие меню
+        function hideAllMenus() {
+            const ids = [
+                'contextMenu',
+                'materialGroupMenu',
+                'materialItemMenu',
+                'exteriorMaterialMenu',
+                'openingModal',
+                'openingMenu'
+            ];
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = 'none';
+            });
+        }
+
+        // Глобальный обработчик: клик/тап вне меню — закрыть его
+        function onGlobalPointerDown(event) {
+            const target = event.target;
+            const menuIds = [
+                'contextMenu',
+                'materialGroupMenu',
+                'materialItemMenu',
+                'exteriorMaterialMenu',
+                'openingModal',
+                'openingMenu'
+            ];
+
+            // Если клик внутри любого из меню — не закрываем
+            for (const id of menuIds) {
+                const el = document.getElementById(id);
+                if (el && el.contains(target)) {
+                    return;
+                }
+            }
+
+            // Если клик по 3D‑сцене (canvas внутри renderer.domElement) — не закрываем здесь.
+            // Закрытием и открытием займётся onDocumentPointerDown.
+            if (renderer && renderer.domElement && renderer.domElement.contains(target)) {
+                return;
+            }
+
+            // Всё остальное (клики по странице, по 3D и т.п.) закрывает меню,
+            // но сам onDocumentPointerDown затем откроет новое, если клик по стене
+            hideAllMenus();
+        }
+
+        function onCanvasPointerDown(event) {
+            if (!balcony) return;
+            if (event.preventDefault) event.preventDefault();
+
+            // фиксируем начальную точку указателя
+            isPointerDown = true;
+            pointerMoved = false;
+            pointerDownPos.x = event.clientX;
+            pointerDownPos.y = event.clientY;
+        }
+
+        function onCanvasPointerMove(event) {
+            if (!isPointerDown) return;
+            const dx = event.clientX - pointerDownPos.x;
+            const dy = event.clientY - pointerDownPos.y;
+            const distanceSq = dx * dx + dy * dy;
+            const threshold = 10 * 10; // 10px
+            if (distanceSq > threshold) {
+                pointerMoved = true;
+            }
+        }
+
+        function onCanvasPointerUp(event) {
+            if (!balcony) return;
+
+            // если было значительное движение — считаем, что это вращение, не показываем меню
+            if (!isPointerDown || pointerMoved) {
+                isPointerDown = false;
+                return;
+            }
+            isPointerDown = false;
+
+            // "чистый тап/клик" — обрабатываем как выбор стены/проёма
+            hideAllMenus();
+
+            let clientX = event.clientX;
+            let clientY = event.clientY;
+
+            const rect = renderer.domElement.getBoundingClientRect();
+            const mouse = new THREE.Vector2(
+                ((clientX - rect.left) / rect.width) * 2 - 1,
+                -((clientY - rect.top) / rect.height) * 2 + 1
+            );
+
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(mouse, camera);
+
+            const clickable = [];
+            const openings = [];
+
+            balcony.traverse(child => {
+                if (child.userData && child.userData.isOpening) {
+                    openings.push(child);
+                } else if (child.name) {
+                    clickable.push(child);
+                }
+            });
+
+            const openingIntersects = raycaster.intersectObjects(openings, true);
+            if (openingIntersects.length > 0) {
+                openingIntersects.sort((a, b) => a.distance - b.distance);
+                let target = openingIntersects[0].object;
+                while (target && !(target.userData && target.userData.isOpening)) {
+                    target = target.parent;
+                }
+                if (target && target.userData && target.userData.isOpening) {
+                    selectedOpening = target;
+                    selectedSurface = null;
+                    showOpeningMenu(clientX, clientY);
+                    return;
+                }
+            }
+
+            const intersects = raycaster.intersectObjects(clickable, false);
+            if (intersects.length > 0) {
+                const valid = intersects.filter(i => {
+                    if (isTopView && i.object.name === 'ceiling') return false;
+                    return true;
+                });
+
+                if (valid.length > 0) {
+                    const obj = valid[0].object;
+                    showContextMenu(obj.name, clientX, clientY);
+                    return;
+                }
+            }
+        }
+
+        // ========== ОБНОВЛЁННОЕ КОНТЕКСТНОЕ МЕНЮ ==========
+        function showContextMenu(surfaceName, x, y) {
+            selectedSurface = surfaceName;
+
+            const names = {
+                front: 'Передняя стена',
+                back: 'Задняя стена',
+                left: 'Левая стена',
+                right: 'Правая стена',
+                ceiling: 'Потолок',
+                floor: 'Пол'
+            };
+            document.getElementById('menuSurface').textContent = names[surfaceName] || surfaceName;
+
+            // Внутренняя отделка
+            const currentMaterialDiv = document.getElementById('currentMaterial');
+            const matId = surfaceMaterials[surfaceName];
+            if (matId) {
+                const material = allMaterials.find(m => m.material_id == matId);
+                if (material) {
+                    currentMaterialDiv.textContent = `Внутренняя отделка: ${material.group} – ${material.name}`;
+                } else {
+                    currentMaterialDiv.textContent = 'Внутренняя отделка: Неизвестная';
+                }
+            } else {
+                currentMaterialDiv.textContent = 'Внутренняя отделка: Не выбрана';
+            }
+
+            // Внешняя отделка
+            const currentExteriorDiv = document.getElementById('currentExterior');
+            const extId = surfaceExterior[surfaceName];
+            if (extId) {
+                const material = exteriorMaterials.find(m => m.material_id == extId);
+                if (material) {
+                    currentExteriorDiv.textContent = `Внешняя отделка: ${material.group} – ${material.name}`;
+                } else {
+                    currentExteriorDiv.textContent = 'Внешняя отделка: Неизвестная';
+                }
+            } else {
+                currentExteriorDiv.textContent = 'Внешняя отделка: Не выбрана';
+            }
+
+            // Утепление
+            const currentInsulationDiv = document.getElementById('currentInsulation');
+            const insId = surfaceInsulation[surfaceName];
+            if (insId) {
+                const material = insulationMaterials.find(m => m.material_id == insId);
+                if (material) {
+                    currentInsulationDiv.textContent = `Утепление: ${material.name}`;
+                } else {
+                    currentInsulationDiv.textContent = 'Утепление: Неизвестное';
+                }
+            } else {
+                currentInsulationDiv.textContent = 'Утепление: Без утепления';
+            }
+
+            // Утепление доступно для всех поверхностей
+            const insulationSelect = document.getElementById('insulationSelect');
+            insulationSelect.value = surfaceInsulation[surfaceName] || '';
+            insulationSelect.onchange = function() {
+                const newInsId = this.value ? parseInt(this.value, 10) : null;
+                surfaceInsulation[selectedSurface] = newInsId;
+                showContextMenu(selectedSurface, x, y);
+            };
+
+            const menu = document.getElementById('contextMenu');
+            menu.style.display = 'block';
+
+            // Мобильная адаптация: на маленьких экранах меню по центру снизу
+            if (window.innerWidth <= 768) {
+                menu.style.left = '10px';
+                menu.style.right = '10px';
+                menu.style.top = 'auto';
+                menu.style.bottom = '10px';
+                menu.style.width = 'auto';
+            } else {
+                // Десктопная версия с позиционированием
+                const rect = menu.getBoundingClientRect();
+                let finalX = x + 10;
+                let finalY = y + 10;
+
+                if (finalX + rect.width > window.innerWidth) {
+                    finalX = window.innerWidth - rect.width - 10;
+                }
+                if (finalY + rect.height > window.innerHeight) {
+                    finalY = window.innerHeight - rect.height - 10;
+                }
+                finalX = Math.max(10, finalX);
+                finalY = Math.max(10, finalY);
+
+                menu.style.left = finalX + 'px';
+                menu.style.top = finalY + 'px';
+                menu.style.bottom = 'auto';
+                menu.style.right = 'auto';
+                menu.style.width = 'auto';
+            }
+
+            contextMenuPosition = { x: x, y: y };
+        }
+
+        function closeContextMenu() {
+            document.getElementById('contextMenu').style.display = 'none';
+        }
+
+        // ========== ВНУТРЕННЯЯ ОТДЕЛКА ==========
+        function showMaterialGroupMenu() {
+            closeContextMenu();
+
+            const groups = {};
+            allMaterials.forEach(m => {
+                if (!groups[m.group]) groups[m.group] = [];
+                groups[m.group].push(m);
+            });
+
+            const container = document.getElementById('materialGroups');
+            container.innerHTML = '';
+
+            for (const groupName of Object.keys(groups).sort()) {
+                const button = document.createElement('button');
+                button.textContent = groupName;
+                button.className = 'action-btn';
+                button.style.marginTop = '8px';
+                button.onclick = () => selectMaterialGroup(groupName);
+                container.appendChild(button);
+            }
+
+            const menu = document.getElementById('materialGroupMenu');
+            menu.style.display = 'block';
+
+            // Мобильная адаптация
+            if (window.innerWidth <= 768) {
+                menu.style.left = '10px';
+                menu.style.right = '10px';
+                menu.style.top = 'auto';
+                menu.style.bottom = '10px';
+                menu.style.width = 'auto';
+            } else {
+                menu.style.left = contextMenuPosition.x + 'px';
+                menu.style.top = contextMenuPosition.y + 'px';
+                menu.style.bottom = 'auto';
+                menu.style.right = 'auto';
+                menu.style.width = 'auto';
+            }
+        }
+
+        function selectMaterialGroup(groupName) {
+            tempSelectedGroup = groupName;
+            document.getElementById('materialCategoryTitle').textContent = `Внутренняя отделка: ${groupName}`;
+
+            const materialsInGroup = allMaterials.filter(m => m.group === groupName);
+            const container = document.getElementById('materialItems');
+            container.innerHTML = '';
+
+            materialsInGroup.forEach(m => {
+                const button = document.createElement('button');
+                button.textContent = `${m.name} (${m.price_per_m2} ₽/м²)`;
+                button.className = 'action-btn';
+                button.style.marginTop = '8px';
+                button.onclick = () => selectMaterialItem(m.material_id);
+                container.appendChild(button);
+            });
+
+            document.getElementById('materialGroupMenu').style.display = 'none';
+            document.getElementById('materialItemMenu').style.display = 'block';
+
+            // Мобильная адаптация для подменю
+            if (window.innerWidth <= 768) {
+                document.getElementById('materialItemMenu').style.left = '10px';
+                document.getElementById('materialItemMenu').style.right = '10px';
+                document.getElementById('materialItemMenu').style.top = 'auto';
+                document.getElementById('materialItemMenu').style.bottom = '10px';
+                document.getElementById('materialItemMenu').style.width = 'auto';
+            } else {
+                document.getElementById('materialItemMenu').style.left = contextMenuPosition.x + 'px';
+                document.getElementById('materialItemMenu').style.top = contextMenuPosition.y + 'px';
+                document.getElementById('materialItemMenu').style.bottom = 'auto';
+                document.getElementById('materialItemMenu').style.right = 'auto';
+                document.getElementById('materialItemMenu').style.width = 'auto';
+            }
+        }
+
+        function selectMaterialItem(materialId) {
+            if (selectedSurface) {
+                surfaceMaterials[selectedSurface] = materialId;
+                updateSurfaceTexture(selectedSurface);
+                showContextMenu(selectedSurface, contextMenuPosition.x - 10, contextMenuPosition.y - 10);
+            }
+            closeMaterialItemMenu();
+        }
+
+        function closeMaterialGroupMenu() {
+            document.getElementById('materialGroupMenu').style.display = 'none';
+            document.getElementById('contextMenu').style.display = 'block';
+        }
+
+        function closeMaterialItemMenu() {
+            document.getElementById('materialItemMenu').style.display = 'none';
+            document.getElementById('contextMenu').style.display = 'block';
+        }
+
+        // ========== ВНЕШНЯЯ ОТДЕЛКА ==========
+        function showExteriorMaterialMenu() {
+            closeContextMenu();
+
+            const container = document.getElementById('exteriorMaterials');
+            container.innerHTML = '';
+
+            exteriorMaterials.forEach(m => {
+                const button = document.createElement('button');
+                button.textContent = `${m.group} – ${m.name} (${m.price_per_m2} ₽/м²)`;
+                button.className = 'action-btn';
+                button.style.marginTop = '8px';
+                button.onclick = () => selectExteriorMaterial(m.material_id);
+                container.appendChild(button);
+            });
+
+            const menu = document.getElementById('exteriorMaterialMenu');
+            menu.style.display = 'block';
+
+            // Мобильная адаптация
+            if (window.innerWidth <= 768) {
+                menu.style.left = '10px';
+                menu.style.right = '10px';
+                menu.style.top = 'auto';
+                menu.style.bottom = '10px';
+                menu.style.width = 'auto';
+            } else {
+                menu.style.left = contextMenuPosition.x + 'px';
+                menu.style.top = contextMenuPosition.y + 'px';
+                menu.style.bottom = 'auto';
+                menu.style.right = 'auto';
+                menu.style.width = 'auto';
+            }
+        }
+
+        function selectExteriorMaterial(materialId) {
+            if (selectedSurface) {
+                surfaceExterior[selectedSurface] = materialId;
+                showContextMenu(selectedSurface, contextMenuPosition.x - 10, contextMenuPosition.y - 10);
+            }
+            closeExteriorMaterialMenu();
+        }
+
+        function closeExteriorMaterialMenu() {
+            document.getElementById('exteriorMaterialMenu').style.display = 'none';
+            document.getElementById('contextMenu').style.display = 'block';
+        }
+
+        // ========== ПРОЁМЫ ==========
+        function showOpeningModal(type) {
+            currentOpeningType = type;
+            document.getElementById('modalTitle').textContent = type === 'window' ? 'Новое окно' : 'Новая дверь';
+
+            if (type === 'door') {
+                document.getElementById('opWidth').value = 0.9;
+                document.getElementById('opHeight').value = 2.0;
+                document.getElementById('opY').value = 0.0;
+                document.getElementById('verticalRef').value = 'floor';
+            } else {
+                document.getElementById('opWidth').value = 0.8;
+                document.getElementById('opHeight').value = 1.2;
+                document.getElementById('opY').value = 0.9;
+                document.getElementById('verticalRef').value = 'floor';
+            }
+            document.getElementById('opX').value = 0.5;
+            document.getElementById('horizontalRef').value = 'left';
+
+            document.getElementById('openingModal').style.display = 'block';
+            closeContextMenu();
+
+            // Мобильная адаптация
+            if (window.innerWidth <= 768) {
+                document.getElementById('openingModal').style.left = '10px';
+                document.getElementById('openingModal').style.right = '10px';
+                document.getElementById('openingModal').style.top = 'auto';
+                document.getElementById('openingModal').style.bottom = '10px';
+                document.getElementById('openingModal').style.width = 'auto';
+            }
+        }
+
+        function closeOpeningModal() {
+            document.getElementById('openingModal').style.display = 'none';
+        }
+
+        function confirmAddOpening() {
+            if (!selectedSurface) {
+                alert('Сначала выберите поверхность!');
+                return;
+            }
+
+            const width = parseFloat(document.getElementById('opWidth').value);
+            const height = parseFloat(document.getElementById('opHeight').value);
+            const yOffset = parseFloat(document.getElementById('opY').value);
+            const xOffset = parseFloat(document.getElementById('opX').value);
+            const verticalRef = document.getElementById('verticalRef').value;
+            const horizontalRef = document.getElementById('horizontalRef').value;
+
+            const surface = balcony.getObjectByName(selectedSurface);
+            if (!surface) return;
+
+            const surfWidth = surface.userData.width;
+            const surfHeight = surface.userData.height;
+
+            let x, y;
+
+            if (horizontalRef === 'left') {
+                x = xOffset;
+            } else {
+                x = surfWidth - xOffset - width;
+            }
+
+            if (verticalRef === 'floor') {
+                y = yOffset;
+            } else {
+                y = surfHeight - yOffset - height;
+            }
+
+            if (x < 0 || x + width > surfWidth) {
+                alert('Проём выходит за пределы поверхности по горизонтали!');
+                return;
+            }
+            if (y < 0 || y + height > surfHeight) {
+                alert('Проём выходит за пределы поверхности по вертикали!');
+                return;
+            }
+
+            const openingIndex = openingsData[selectedSurface].length;
+            openingsData[selectedSurface].push({
+                type: currentOpeningType,
+                width: width,
+                height: height,
+                x: x,
+                y: y
+            });
+
+            createRealisticOpening(selectedSurface, width, height, x, y, openingIndex);
+            closeOpeningModal();
+        }
+
+        function createRealisticOpening(surfaceName, width, height, x, y, index) {
+            const surface = balcony.getObjectByName(surfaceName);
+            if (!surface) return;
+
+            const surfWidth = surface.userData.width;
+            const surfHeight = surface.userData.height;
+
+            const localX = x - surfWidth / 2 + width / 2;
+            const localY = y - surfHeight / 2 + height / 2;
+
+            const group = new THREE.Group();
+            group.userData = {
+                isOpening: true,
+                surface: surfaceName,
+                index: index,
+                type: currentOpeningType
+            };
+
+            const frameWidth = width + 0.04;
+            const frameHeight = height + 0.04;
+            const frameGeo = new THREE.PlaneGeometry(frameWidth, frameHeight);
+            const frameMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                roughness: 0.3,
+                metalness: 0.1
+            });
+            const frame = new THREE.Mesh(frameGeo, frameMat);
+            frame.position.set(localX, localY, -0.01);
+            group.add(frame);
+
+            const innerGeo = new THREE.PlaneGeometry(width, height);
+            let innerMat;
+            if (currentOpeningType === 'window') {
+                innerMat = new THREE.MeshStandardMaterial({
+                    color: 0x87CEFA,
+                    transparent: true,
+                    opacity: 0.6,
+                    roughness: 0.1,
+                    metalness: 0.9
+                });
+            } else {
+                innerMat = new THREE.MeshStandardMaterial({
+                    color: 0x5D4037,
+                    roughness: 0.8,
+                    metalness: 0.2
+                });
+            }
+            const inner = new THREE.Mesh(innerGeo, innerMat);
+            inner.position.set(localX, localY, 0.01);
+            group.add(inner);
+
+            surface.add(group);
+        }
+
+        function updateSurfaceTexture(surfaceName) {
+            const surface = balcony.getObjectByName(surfaceName);
+            if (!surface) return;
+
+            const matId = surfaceMaterials[surfaceName];
+
+            const groupColors = {
+                'Дерево': 0x8B4513,
+                'Пластик': 0x4CAF50,
+                'Плитка': 0xFF9800,
+                'Керамогранит': 0x2196F3,
+                'Сайдинг': 0x795548,
+                'Фасадные панели': 0x607D8B,
+                'Штукатурка': 0xBCAAA4
+            };
+
+            if (matId) {
+                const material = allMaterials.find(m => m.material_id == matId);
+                if (material) {
+                    const color = groupColors[material.group] || 0x666666;
+                    surface.material.color.setHex(color);
+                    surface.material.roughness = 0.7;
+                    surface.material.metalness = 0.1;
+                }
+            } else {
+                surface.material.color.setHex(0xe0e0e0);
+                surface.material.roughness = 0.75;
+                surface.material.metalness = 0.05;
+                if (surfaceName === 'floor') {
+                    surface.material.color.setHex(0xd2b48c);
+                }
+            }
+        }
+
+        // ========== РАСЧЁТ СТОИМОСТИ ==========
+        async function calculateCost() {
+            const baseAreas = {
+                front: L * H,
+                back: L * H,
+                left: W * H,
+                right: W * H,
+                ceiling: L * W,
+                floor: L * W
+            };
+
+            let totalCost = 0;
+            let calculationHTML = '';
+
+            // Получаем дополнительные параметры
+            const address = document.getElementById('address').value.trim() || 'Не указан';
+            const reservePercent = parseFloat(document.getElementById('materialReserve').value) || 0;
+            const deliveryCost = parseFloat(document.getElementById('deliveryCost').value) || 0;
+
+            // Сначала считаем базовую стоимость материалов
+            for (const name of ['front', 'back', 'left', 'right', 'ceiling', 'floor']) {
+                let area = baseAreas[name];
+                const ops = openingsData[name] || [];
+                for (const op of ops) {
+                    area -= op.width * op.height;
+                }
+                area = Math.max(0, area);
+                const finalArea = parseFloat(area.toFixed(2));
+
+                // Внутренняя отделка
+                const matId = surfaceMaterials[name];
+                let materialName = 'Не выбрана';
+                let pricePerM2 = 0;
+                let cost = 0;
+
+                if (matId) {
+                    const material = allMaterials.find(m => m.material_id == matId);
+                    if (material) {
+                        materialName = `${material.group} – ${material.name}`;
+                        pricePerM2 = material.price_per_m2;
+                        cost = finalArea * pricePerM2;
+                        totalCost += cost;
+                    }
+                }
+
+                // Внешняя отделка
+                let exteriorCost = 0;
+                let exteriorName = 'Не выбрана';
+                const extId = surfaceExterior[name];
+                if (extId) {
+                    const material = exteriorMaterials.find(m => m.material_id == extId);
+                    if (material) {
+                        exteriorName = `${material.group} – ${material.name}`;
+                        exteriorCost = finalArea * material.price_per_m2;
+                        totalCost += exteriorCost;
+                    }
+                }
+
+                // Утепление
+                let insulationCost = 0;
+                let insulationName = 'Без утепления';
+                const insId = surfaceInsulation[name];
+                if (insId) {
+                    const material = insulationMaterials.find(m => m.material_id == insId);
+                    if (material) {
+                        insulationName = `${material.name}`;
+                        insulationCost = finalArea * material.price_per_m2;
+                        totalCost += insulationCost;
+                    }
+                }
+
+                const names = {
+                    front: 'Передняя стена',
+                    back: 'Задняя стена',
+                    left: 'Левая стена',
+                    right: 'Правая стена',
+                    ceiling: 'Потолок',
+                    floor: 'Пол'
+                };
+
+                calculationHTML += `
+                    <div style="margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #eee;">
+                        <div class="material-name">${names[name]}</div>
+                        <div>Площадь: ${finalArea} м²</div>
+                        <div>Внутренняя отделка: ${materialName}</div>
+                        <div>Стоимость внутренней: ${cost.toLocaleString()} ₽</div>
+                        <div>Внешняя отделка: ${exteriorName}</div>
+                        <div>Стоимость внешней: ${exteriorCost.toLocaleString()} ₽</div>
+                        <div>Утепление: ${insulationName}</div>
+                        <div>Стоимость утепления: ${insulationCost.toLocaleString()} ₽</div>
+                        <div style="font-weight: bold; color: #27ae60;">Итого по поверхности: ${(cost + exteriorCost + insulationCost).toLocaleString()} ₽</div>
+                    </div>
+                `;
+            }
+
+            // Применяем запас материалов
+            const reserveAmount = totalCost * (reservePercent / 100);
+            const totalWithReserve = totalCost + reserveAmount;
+
+            // Итоговая стоимость с доставкой
+            const finalTotal = totalWithReserve + deliveryCost;
+
+            // Формируем вывод
+            let resultHTML = '';
+
+            // Адрес в самом верху
+            resultHTML += `<div style="background: #e3f2fd; padding: 10px; border-radius: 8px; margin-bottom: 15px;">
+                <strong>Адрес объекта:</strong> ${address}
+            </div>`;
+
+            // Основной расчёт
+            resultHTML += calculationHTML;
+
+            // Дополнительные строки
+            resultHTML += `
+                <div style="margin-top: 15px; padding: 10px; background: #fff8e1; border-radius: 8px;">
+                    <div><strong>Базовая стоимость материалов:</strong> ${totalCost.toLocaleString()} ₽</div>
+                    <div><strong>Запас материалов (${reservePercent}%):</strong> ${reserveAmount.toLocaleString()} ₽</div>
+                    <div><strong>Стоимость доставки:</strong> ${deliveryCost.toLocaleString()} ₽</div>
+                </div>
+                <div style="margin-top: 15px; padding-top: 15px; border-top: 2px solid #27ae60; font-size: 18px; font-weight: bold;">
+                    Итого: ${finalTotal.toLocaleString()} ₽
+                </div>
+            `;
+
+            document.getElementById('calculationContent').innerHTML = resultHTML;
+            hasCalculation = true;
+            document.getElementById('calculation').classList.remove('hidden');
+        }
+
+        // ========== МЕНЮ ПРОЁМА ==========
+        function showOpeningMenu(x, y) {
+            const menu = document.getElementById('openingMenu');
+            menu.style.display = 'block';
+
+            if (window.innerWidth <= 768) {
+                menu.style.left = '10px';
+                menu.style.right = '10px';
+                menu.style.top = 'auto';
+                menu.style.bottom = '10px';
+                menu.style.width = 'auto';
+            } else {
+                const rect = menu.getBoundingClientRect();
+                let finalX = x + 10;
+                let finalY = y + 10;
+
+                if (finalX + rect.width > window.innerWidth) finalX = window.innerWidth - rect.width - 10;
+                if (finalY + rect.height > window.innerHeight) finalY = window.innerHeight - rect.height - 10;
+                finalX = Math.max(10, finalX);
+                finalY = Math.max(10, finalY);
+
+                menu.style.left = finalX + 'px';
+                menu.style.top = finalY + 'px';
+                menu.style.bottom = 'auto';
+                menu.style.right = 'auto';
+                menu.style.width = 'auto';
+            }
+        }
+
+        function closeOpeningMenu() {
+            document.getElementById('openingMenu').style.display = 'none';
+        }
+
+        function editOpening() {
+            if (!selectedOpening) return;
+            const surface = selectedOpening.userData.surface;
+            const index = selectedOpening.userData.index;
+            const op = openingsData[surface][index];
+
+            currentOpeningType = op.type;
+            document.getElementById('modalTitle').textContent = op.type === 'window' ? 'Окно' : 'Дверь';
+            document.getElementById('opWidth').value = op.width;
+            document.getElementById('opHeight').value = op.height;
+            document.getElementById('opY').value = op.y;
+            document.getElementById('opX').value = op.x;
+            document.getElementById('verticalRef').value = 'floor';
+            document.getElementById('horizontalRef').value = 'left';
+
+            document.getElementById('openingModal').style.display = 'block';
+            closeOpeningMenu();
+        }
+
+        function deleteOpening() {
+            if (!selectedOpening) return;
+            const surface = selectedOpening.userData.surface;
+            const index = selectedOpening.userData.index;
+
+            openingsData[surface].splice(index, 1);
+            selectedOpening.parent.remove(selectedOpening);
+            selectedOpening = null;
+
+            balcony.traverse(child => {
+                if (child.userData && child.userData.isOpening && child.userData.surface === surface) {
+                    if (child.userData.index > index) {
+                        child.userData.index--;
+                    }
+                }
+            });
+
+            closeOpeningMenu();
+        }
+
+        // ========== СБРОС ==========
+        function resetAll() {
+            createBalcony();
+            document.getElementById('calculation').classList.add('hidden');
+        }
+
+        function closeCalculation() {
+            document.getElementById('calculation').classList.add('hidden');
+        }
+
+        // ========== ЭКСПОРТ В ФАЙЛ ==========
+        function saveCalculationToFile() {
+            let content = "РАСЧЁТ СТОИМОСТИ ОТДЕЛКИ, УТЕПЛЕНИЯ И ВНЕШНЕЙ ОТДЕЛКИ БАЛКОНА\n";
+            content += "===================================================================\n\n";
+
+            // Адрес объекта
+            const address = document.getElementById('address').value.trim() || 'Не указан';
+            content += `Адрес объекта: ${address}\n\n`;
+
+            // Размеры балкона
+            content += `Размеры балкона:\n`;
+            content += `  Длина: ${L} м\n`;
+            content += `  Ширина: ${W} м\n`;
+            content += `  Высота: ${H} м\n\n`;
+
+            // Проёмы
+            const surfaceNames = {
+                front: 'Передняя стена',
+                back: 'Задняя стена',
+                left: 'Левая стена',
+                right: 'Правая стена',
+                ceiling: 'Потолок',
+                floor: 'Пол'
+            };
+
+            content += "Проёмы:\n";
+            let hasOpenings = false;
+            for (const [key, openings] of Object.entries(openingsData)) {
+                if (openings.length > 0) {
+                    content += `\n${surfaceNames[key]}:\n`;
+                    openings.forEach((op, idx) => {
+                        const type = op.type === 'window' ? 'Окно' : 'Дверь';
+                        content += `  ${type} ${idx + 1}:\n`;
+                        content += `    Ширина: ${op.width} м\n`;
+                        content += `    Высота: ${op.height} м\n`;
+                        content += `    Отступ от левого края: ${op.x.toFixed(2)} м\n`;
+                        content += `    Отступ от пола: ${op.y.toFixed(2)} м\n`;
+                        hasOpenings = true;
+                    });
+                }
+            }
+            if (!hasOpenings) {
+                content += "  Нет проёмов\n";
+            }
+            content += "\n";
+
+            // Все материалы
+            content += "Материалы:\n";
+            for (const key of ['front', 'back', 'left', 'right', 'ceiling', 'floor']) {
+                const matId = surfaceMaterials[key];
+                if (matId) {
+                    const material = allMaterials.find(m => m.material_id == matId);
+                    content += `  ${surfaceNames[key]} - внутренняя: ${material.group} – ${material.name}\n`;
+                } else {
+                    content += `  ${surfaceNames[key]} - внутренняя: Не выбрана\n`;
+                }
+
+                const extId = surfaceExterior[key];
+                if (extId) {
+                    const material = exteriorMaterials.find(m => m.material_id == extId);
+                    content += `  ${surfaceNames[key]} - внешняя: ${material.group} – ${material.name}\n`;
+                } else {
+                    content += `  ${surfaceNames[key]} - внешняя: Не выбрана\n`;
+                }
+
+                const insId = surfaceInsulation[key];
+                if (insId) {
+                    const material = insulationMaterials.find(m => m.material_id == insId);
+                    content += `  ${surfaceNames[key]} - утепление: ${material.name}\n`;
+                } else {
+                    content += `  ${surfaceNames[key]} - утепление: Без утепления\n`;
+                }
+                content += "\n";
+            }
+
+            // Дополнительно
+            const reservePercent = parseFloat(document.getElementById('materialReserve').value) || 0;
+            const deliveryCost = parseFloat(document.getElementById('deliveryCost').value) || 0;
+
+            // Расчёт стоимости
+            const baseAreas = {
+                front: L * H,
+                back: L * H,
+                left: W * H,
+                right: W * H,
+                ceiling: L * W,
+                floor: L * W
+            };
+
+            let totalCost = 0;
+            content += "Расчёт стоимости:\n";
+            for (const name of ['front', 'back', 'left', 'right', 'ceiling', 'floor']) {
+                let area = baseAreas[name];
+                const ops = openingsData[name] || [];
+                for (const op of ops) {
+                    area -= op.width * op.height;
+                }
+                area = Math.max(0, area);
+                const finalArea = parseFloat(area.toFixed(2));
+
+                const matId = surfaceMaterials[name];
+                let materialName = 'Не выбрана';
+                let pricePerM2 = 0;
+                let cost = 0;
+
+                if (matId) {
+                    const material = allMaterials.find(m => m.material_id == matId);
+                    if (material) {
+                        materialName = `${material.group} – ${material.name}`;
+                        pricePerM2 = material.price_per_m2;
+                        cost = finalArea * pricePerM2;
+                        totalCost += cost;
+                    }
+                }
+
+                let exteriorCost = 0;
+                let exteriorName = 'Не выбрана';
+                const extId = surfaceExterior[name];
+                if (extId) {
+                    const material = exteriorMaterials.find(m => m.material_id == extId);
+                    if (material) {
+                        exteriorName = `${material.group} – ${material.name}`;
+                        exteriorCost = finalArea * material.price_per_m2;
+                        totalCost += exteriorCost;
+                    }
+                }
+
+                let insulationCost = 0;
+                let insulationName = 'Без утепления';
+                const insId = surfaceInsulation[name];
+                if (insId) {
+                    const material = insulationMaterials.find(m => m.material_id == insId);
+                    if (material) {
+                        insulationName = `${material.name}`;
+                        insulationCost = finalArea * material.price_per_m2;
+                        totalCost += insulationCost;
+                    }
+                }
+
+                content += `\n${surfaceNames[name]}:\n`;
+                content += `  Площадь: ${finalArea} м²\n`;
+                content += `  Внутренняя отделка: ${materialName}\n`;
+                content += `  Стоимость внутренней: ${cost.toLocaleString()} ₽\n`;
+                content += `  Внешняя отделка: ${exteriorName}\n`;
+                content += `  Стоимость внешней: ${exteriorCost.toLocaleString()} ₽\n`;
+                content += `  Утепление: ${insulationName}\n`;
+                content += `  Стоимость утепления: ${insulationCost.toLocaleString()} ₽\n`;
+                content += `  Итого по поверхности: ${(cost + exteriorCost + insulationCost).toLocaleString()} ₽\n`;
+            }
+
+            const reserveAmount = totalCost * (reservePercent / 100);
+            const totalWithReserve = totalCost + reserveAmount;
+            const finalTotal = totalWithReserve + deliveryCost;
+
+            content += `\nДополнительно:\n`;
+            content += `  Запас материалов (${reservePercent}%): ${reserveAmount.toLocaleString()} ₽\n`;
+            content += `  Стоимость доставки: ${deliveryCost.toLocaleString()} ₽\n`;
+            content += `\nОБЩАЯ СТОИМОСТЬ: ${finalTotal.toLocaleString()} ₽\n`;
+
+            const BOM = new Uint8Array([0xEF, 0xBB, 0xBF]);
+            const blob = new Blob([BOM, content], { type: 'text/plain;charset=utf-8' });
+
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `расчёт_балкона_${new Date().toISOString().slice(0,10)}.txt`;
+
+            // Для мобильных Safari
+            if (navigator.userAgent.match(/iPhone|iPad|iPod/i)) {
+                a.target = '_blank';
+            }
+
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function showAdditionalMenu() {
+            const menu = document.getElementById('additionalMenu');
+            menu.style.display = 'block';
+
+            if (window.innerWidth <= 768) {
+                menu.style.left = '10px';
+                menu.style.right = '10px';
+                menu.style.top = 'auto';
+                menu.style.bottom = '10px';
+                menu.style.width = 'auto';
+            } else {
+                const uiRect = document.getElementById('ui').getBoundingClientRect();
+                menu.style.left = (uiRect.right + 10) + 'px';
+                menu.style.top = (uiRect.top) + 'px';
+                menu.style.bottom = 'auto';
+                menu.style.right = 'auto';
+                menu.style.width = 'auto';
+            }
+        }
+
+        function closeAdditionalMenu() {
+            document.getElementById('additionalMenu').style.display = 'none';
+        }
+
+        function toggleDeleteButton(type) {
+            if (type === 'internal') {
+                const btn = document.getElementById('deleteInternalBtn');
+                btn.style.display = btn.style.display === 'none' ? 'block' : 'none';
+            } else if (type === 'external') {
+                const btn = document.getElementById('deleteExternalBtn');
+                btn.style.display = btn.style.display === 'none' ? 'block' : 'none';
+            }
+        }
+
+        function clearMaterial(type) {
+            if (!selectedSurface) return;
+
+            if (type === 'internal') {
+                surfaceMaterials[selectedSurface] = null;
+                document.getElementById('currentMaterial').textContent = 'Внутренняя отделка: Не выбрана';
+                updateSurfaceTexture(selectedSurface);
+                // Скрываем кнопку после удаления
+                document.getElementById('deleteInternalBtn').style.display = 'none';
+            } else if (type === 'external') {
+                surfaceExterior[selectedSurface] = null;
+                document.getElementById('currentExterior').textContent = 'Внешняя отделка: Не выбрана';
+                // Скрываем кнопку после удаления
+                document.getElementById('deleteExternalBtn').style.display = 'none';
+            }
+            // Обновляем меню для корректного отображения
+            showContextMenu(selectedSurface, contextMenuPosition.x, contextMenuPosition.y);
+        }
+
+
+    </script>
+</body>
+</html>
