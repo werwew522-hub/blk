@@ -562,13 +562,33 @@
             controls.minDistance = 0.3;
             controls.maxDistance = 10.0;
 
-            const mainLight = new THREE.DirectionalLight(0xffffff, 1.0);
-            mainLight.position.set(3, 5, 2);
+            // Добавляем улучшенное освещение для лучшей передачи текстур
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambientLight);
+            
+            const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
+            mainLight.position.set(5, 8, 3);
             mainLight.castShadow = true;
-            mainLight.shadow.mapSize.width = 2048;
-            mainLight.shadow.mapSize.height = 2048;
+            mainLight.shadow.mapSize.width = 4096;
+            mainLight.shadow.mapSize.height = 4096;
+            mainLight.shadow.camera.near = 0.5;
+            mainLight.shadow.camera.far = 50;
+            mainLight.shadow.camera.left = -10;
+            mainLight.shadow.camera.right = 10;
+            mainLight.shadow.camera.top = 10;
+            mainLight.shadow.camera.bottom = -10;
             scene.add(mainLight);
-            scene.add(new THREE.HemisphereLight(0xffffff, 0x9999aa, 0.6));
+            
+            const fillLight = new THREE.DirectionalLight(0xffffff, 0.5);
+            fillLight.position.set(-5, 3, -3);
+            scene.add(fillLight);
+            
+            const backLight = new THREE.DirectionalLight(0xffffff, 0.4);
+            backLight.position.set(-2, 4, 5);
+            scene.add(backLight);
+            
+            const hemisphereLight = new THREE.HemisphereLight(0xffffbb, 0x080820, 0.8);
+            scene.add(hemisphereLight);
 
             animate();
             window.addEventListener('resize', onWindowResize);
@@ -577,6 +597,8 @@
 
             // Загружаем материалы
             await loadMaterials();
+            // Загружаем текстуры
+            loadTextures();
             createBalcony();
             // Обновляем видимость панели расчёта в зависимости от ширины экрана
             onWindowResize();
@@ -681,14 +703,18 @@
 
             const wallMat = new THREE.MeshPhysicalMaterial({
                 color: 0xe0e0e0,
-                roughness: 0.75,
-                metalness: 0.05,
+                roughness: 0.8,
+                metalness: 0.0,
+                clearcoat: 0.1,
+                clearcoatRoughness: 0.2,
                 side: THREE.DoubleSide
             });
             const floorMat = new THREE.MeshPhysicalMaterial({
                 color: 0xd2b48c,
-                roughness: 0.8,
-                metalness: 0.1,
+                roughness: 0.9,
+                metalness: 0.0,
+                clearcoat: 0.2,
+                clearcoatRoughness: 0.3,
                 side: THREE.DoubleSide
             });
             const edgeMat = new THREE.LineBasicMaterial({
@@ -1160,6 +1186,7 @@
         function selectExteriorMaterial(materialId) {
             if (selectedSurface) {
                 surfaceExterior[selectedSurface] = materialId;
+                updateExteriorTexture(selectedSurface);
                 showContextMenu(selectedSurface, contextMenuPosition.x - 10, contextMenuPosition.y - 10);
             }
             closeExteriorMaterialMenu();
@@ -1170,7 +1197,69 @@
             document.getElementById('contextMenu').style.display = 'block';
         }
 
-        // ========== ПРОЁМЫ ==========
+        function updateExteriorTexture(surfaceName) {
+            const surface = balcony.getObjectByName(surfaceName);
+            if (!surface) return;
+
+            const extId = surfaceExterior[surfaceName];
+
+            const groupColors = {
+                'Дерево': 0x8B4513,
+                'Пластик': 0x4CAF50,
+                'Плитка': 0xFF9800,
+                'Керамогранит': 0x2196F3,
+                'Сайдинг': 0x795548,
+                'Фасадные панели': 0x607D8B,
+                'Штукатурка': 0xBCAAA4
+            };
+
+            if (extId) {
+                const material = exteriorMaterials.find(m => m.material_id == extId);
+                if (material) {
+                    // Пока что используем простую окраску, но в будущем можно добавить текстуры
+                    // как для внутренней отделки
+                    const color = groupColors[material.group] || 0x666666;
+                    
+                    // Если у нас уже есть материал с внутренней текстурой, сохраняем его и добавляем внешнюю
+                    if (surface.material && surface.material.isMeshPhysicalMaterial) {
+                        surface.material.color.setHex(color);
+                    } else {
+                        // Если у поверхности базовый материал, создаем новый с текстурами
+                        const newMaterial = new THREE.MeshPhysicalMaterial({
+                            color: color,
+                            roughness: 0.7,
+                            metalness: 0.1
+                        });
+                        
+                        // Применяем возможные текстуры внешней отделки
+                        if (textures[material.group]) {
+                            if (textures[material.group].map) {
+                                newMaterial.map = textures[material.group].map;
+                                newMaterial.map.wrapS = THREE.RepeatWrapping;
+                                newMaterial.map.wrapT = THREE.RepeatWrapping;
+                                
+                                // Рассчитываем повторение текстуры в зависимости от размера поверхности
+                                const repeatX = surface.userData.width / 0.5; // 0.5м - стандартный размер плитки/доски
+                                const repeatY = surface.userData.height / 0.5;
+                                newMaterial.map.repeat.set(repeatX, repeatY);
+                            }
+                            
+                            if (textures[material.group].normalMap) {
+                                newMaterial.normalMap = textures[material.group].normalMap;
+                                newMaterial.normalScale.set(0.5, 0.5);
+                            }
+                            
+                            if (textures[material.group].roughnessMap) {
+                                newMaterial.roughnessMap = textures[material.group].roughnessMap;
+                            }
+                        }
+                        
+                        newMaterial.needsUpdate = true;
+                        surface.material = newMaterial;
+                    }
+                }
+            }
+        }
         function showOpeningModal(type) {
             currentOpeningType = type;
             document.getElementById('modalTitle').textContent = type === 'window' ? 'Новое окно' : 'Новая дверь';
@@ -1315,6 +1404,58 @@
             surface.add(group);
         }
 
+        // Загрузчик текстур
+        let textureLoader = new THREE.TextureLoader();
+        let textures = {};
+
+        // Загружаем текстуры для разных типов материалов
+        function loadTextures() {
+            // Текстуры для дерева
+            textures['Дерево'] = {
+                map: textureLoader.load('textures/wood/wood_diffuse.jpg'),
+                normalMap: textureLoader.load('textures/wood/wood_normal.jpg'),
+                roughnessMap: textureLoader.load('textures/wood/wood_roughness.jpg')
+            };
+            
+            // Текстуры для плитки
+            textures['Плитка'] = {
+                map: textureLoader.load('textures/tile/tile_diffuse.jpg'),
+                normalMap: textureLoader.load('textures/tile/tile_normal.jpg'),
+                roughnessMap: textureLoader.load('textures/tile/tile_roughness.jpg')
+            };
+            
+            // Текстуры для пластика
+            textures['Пластик'] = {
+                map: textureLoader.load('textures/plastic/plastic_diffuse.jpg')
+            };
+            
+            // Текстуры для керамики
+            textures['Керамогранит'] = {
+                map: textureLoader.load('textures/ceramic/ceramic_diffuse.jpg')
+            };
+            
+            // Текстуры для сайдинга
+            textures['Сайдинг'] = {
+                map: textureLoader.load('textures/siding/siding_diffuse.jpg'),
+                normalMap: textureLoader.load('textures/siding/siding_normal.jpg'),
+                roughnessMap: textureLoader.load('textures/siding/siding_roughness.jpg')
+            };
+            
+            // Текстуры для фасадных панелей
+            textures['Фасадные панели'] = {
+                map: textureLoader.load('textures/panel/panel_diffuse.jpg'),
+                normalMap: textureLoader.load('textures/panel/panel_normal.jpg'),
+                roughnessMap: textureLoader.load('textures/panel/panel_roughness.jpg')
+            };
+            
+            // Текстуры для штукатурки
+            textures['Штукатурка'] = {
+                map: textureLoader.load('textures/stucco/stucco_diffuse.jpg'),
+                normalMap: textureLoader.load('textures/stucco/stucco_normal.jpg'),
+                roughnessMap: textureLoader.load('textures/stucco/stucco_roughness.jpg')
+            };
+        }
+
         function updateSurfaceTexture(surfaceName) {
             const surface = balcony.getObjectByName(surfaceName);
             if (!surface) return;
@@ -1334,18 +1475,69 @@
             if (matId) {
                 const material = allMaterials.find(m => m.material_id == matId);
                 if (material) {
-                    const color = groupColors[material.group] || 0x666666;
-                    surface.material.color.setHex(color);
-                    surface.material.roughness = 0.7;
-                    surface.material.metalness = 0.1;
+                    // Проверяем наличие текстуры для группы материала
+                    if (textures[material.group]) {
+                        // Создаем новый материал с текстурой
+                        const newMaterial = new THREE.MeshPhysicalMaterial({
+                            color: groupColors[material.group] || 0x666666,
+                            roughness: 0.7,
+                            metalness: 0.1
+                        });
+                        
+                        // Применяем соответствующие текстурные карты
+                        if (textures[material.group].map) {
+                            newMaterial.map = textures[material.group].map;
+                            newMaterial.map.wrapS = THREE.RepeatWrapping;
+                            newMaterial.map.wrapT = THREE.RepeatWrapping;
+                            
+                            // Рассчитываем повторение текстуры в зависимости от размера поверхности
+                            // Используем разные размеры единицы текстуры для разных типов материалов
+                            let unitSize = 0.5; // стандартный размер для большинства материалов
+                            if (material.group === 'Плитка' || material.group === 'Керамогранит') {
+                                unitSize = 0.3; // плитка обычно меньше
+                            } else if (material.group === 'Сайдинг' || material.group === 'Фасадные панели') {
+                                unitSize = 0.6; // сайдинг и панели могут быть больше
+                            } else if (material.group === 'Штукатурка') {
+                                unitSize = 1.0; // штукатурка покрывает большую площадь
+                            }
+                            
+                            const repeatX = surface.userData.width / unitSize;
+                            const repeatY = surface.userData.height / unitSize;
+                            newMaterial.map.repeat.set(repeatX, repeatY);
+                        }
+                        
+                        if (textures[material.group].normalMap) {
+                            newMaterial.normalMap = textures[material.group].normalMap;
+                            newMaterial.normalScale.set(0.5, 0.5);
+                        }
+                        
+                        if (textures[material.group].roughnessMap) {
+                            newMaterial.roughnessMap = textures[material.group].roughnessMap;
+                        }
+                        
+                        newMaterial.needsUpdate = true;
+                        surface.material = newMaterial;
+                    } else {
+                        // Если текстуры нет, используем цвет
+                        surface.material.color.setHex(groupColors[material.group] || 0x666666);
+                        surface.material.roughness = 0.7;
+                        surface.material.metalness = 0.1;
+                    }
                 }
             } else {
-                surface.material.color.setHex(0xe0e0e0);
-                surface.material.roughness = 0.75;
-                surface.material.metalness = 0.05;
+                // Возвращаем к базовому материалу
+                const wallMat = new THREE.MeshPhysicalMaterial({
+                    color: 0xe0e0e0,
+                    roughness: 0.75,
+                    metalness: 0.05,
+                    side: THREE.DoubleSide
+                });
+                
                 if (surfaceName === 'floor') {
-                    surface.material.color.setHex(0xd2b48c);
+                    wallMat.color.setHex(0xd2b48c);
                 }
+                
+                surface.material = wallMat;
             }
         }
 
